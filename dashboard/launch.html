@@ -1,0 +1,313 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Launch Campaign — Email Agent</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root {
+    --bg: #F7F5F1;
+    --ink: #2A2725;
+    --ink-soft: #6B6560;
+    --bubble: #ECE8E1;
+    --accent: #D97757;
+    --accent-hover: #C2643F;
+    --line: #E7E2D9;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  #chat-scroll::-webkit-scrollbar { width: 6px; }
+  #chat-scroll::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
+
+  textarea#ai-input {
+    field-sizing: content;
+  }
+
+  .msg-assistant {
+    line-height: 1.6;
+    white-space: pre-wrap;
+  }
+
+  .msg-user {
+    background: var(--bubble);
+    white-space: pre-wrap;
+  }
+
+  .fade-in {
+    animation: fadeIn 0.25s ease-out;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .dot {
+    animation: bounce 1.2s infinite ease-in-out;
+  }
+  .dot:nth-child(2) { animation-delay: 0.15s; }
+  .dot:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes bounce {
+    0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+    40% { transform: translateY(-3px); opacity: 1; }
+  }
+</style>
+</head>
+<body class="min-h-screen flex flex-col" style="background: var(--bg);">
+
+<header class="border-b" style="border-color: var(--line);">
+  <div class="max-w-3xl mx-auto px-6 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg text-white font-bold text-sm flex items-center justify-center" style="background: var(--accent);">EA</div>
+      <span class="font-semibold tracking-tight">Email Agent</span>
+    </div>
+    <button id="reset-btn" class="text-sm hidden" style="color: var(--ink-soft);">
+      Start over
+    </button>
+  </div>
+</header>
+
+<main class="flex-1 flex flex-col max-w-3xl w-full mx-auto px-6">
+
+  <!-- Empty state -->
+  <div id="empty-state" class="flex-1 flex flex-col items-center justify-center text-center px-4">
+    <h1 class="text-2xl font-semibold mb-2" style="color: var(--ink);">What would you like to launch?</h1>
+    <p class="text-sm max-w-md" style="color: var(--ink-soft);">
+      Tell me about the campaign — who it's for, what you're offering, the email subject line, and how many leads to find. You can type or use your voice.
+    </p>
+  </div>
+
+  <!-- Message list -->
+  <div id="chat-scroll" class="hidden flex-1 overflow-y-auto py-8 space-y-6"></div>
+
+  <!-- Success state -->
+  <div id="success-state" class="hidden flex-1 flex flex-col items-center justify-center text-center px-4">
+    <div class="text-3xl mb-3">🚀</div>
+    <h2 class="text-xl font-semibold mb-1">Campaign launched</h2>
+    <p class="text-sm mb-6" style="color: var(--ink-soft);" id="success-detail"></p>
+    <p class="text-sm" style="color: var(--ink-soft);">Check Slack to review the leads and approve sending.</p>
+    <button id="launch-another"
+      class="mt-6 text-sm px-5 py-2.5 rounded-full border hover:opacity-80"
+      style="border-color: var(--line);">
+      Launch another campaign
+    </button>
+  </div>
+
+  <!-- Input bar -->
+  <div id="input-bar" class="sticky bottom-0 pb-6 pt-2">
+    <div class="flex items-end gap-2 rounded-3xl border shadow-sm px-3 py-2 bg-white"
+         style="border-color: var(--line);">
+      <textarea id="ai-input" rows="1"
+        class="flex-1 resize-none max-h-40 px-2 py-2 text-sm focus:outline-none bg-transparent"
+        placeholder="Describe your campaign, or press the mic to speak..."></textarea>
+      <button id="ai-mic-btn"
+        class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 hover:bg-neutral-100"
+        title="Record a voice note">
+        <svg id="mic-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+          <line x1="12" y1="19" x2="12" y2="23"></line>
+        </svg>
+      </button>
+      <button id="ai-send-btn"
+        class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-white disabled:opacity-40"
+        style="background: var(--accent);">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="19" x2="12" y2="5"></line>
+          <polyline points="5 12 12 5 19 12"></polyline>
+        </svg>
+      </button>
+    </div>
+    <p id="ai-status" class="mt-2 text-xs text-center" style="color: var(--ink-soft);"></p>
+  </div>
+
+</main>
+
+<script>
+(function () {
+  const $ = (sel) => document.querySelector(sel);
+
+  const state = {
+    history: [],
+    collected: { campaign_name: null, offer_text: null, subject_line: null, max_leads: null },
+    awaiting_confirmation: false,
+  };
+
+  const emptyState = $('#empty-state');
+  const chatScroll = $('#chat-scroll');
+  const successState = $('#success-state');
+  const inputBar = $('#input-bar');
+  const resetBtn = $('#reset-btn');
+  const input = $('#ai-input');
+  const sendBtn = $('#ai-send-btn');
+  const micBtn = $('#ai-mic-btn');
+  const statusEl = $('#ai-status');
+
+  function showChatView() {
+    emptyState.classList.add('hidden');
+    successState.classList.add('hidden');
+    chatScroll.classList.remove('hidden');
+    resetBtn.classList.remove('hidden');
+  }
+
+  function addMessage(role, text) {
+    showChatView();
+    const wrap = document.createElement('div');
+    wrap.className = 'fade-in flex ' + (role === 'user' ? 'justify-end' : 'justify-start');
+
+    const bubble = document.createElement('div');
+    if (role === 'user') {
+      bubble.className = 'msg-user max-w-[75%] rounded-2xl px-4 py-2.5 text-sm';
+    } else {
+      bubble.className = 'msg-assistant max-w-[85%] text-sm';
+    }
+    bubble.textContent = text;
+
+    wrap.appendChild(bubble);
+    chatScroll.appendChild(wrap);
+    chatScroll.scrollTop = chatScroll.scrollHeight;
+  }
+
+  function showTyping() {
+    showChatView();
+    const wrap = document.createElement('div');
+    wrap.id = 'typing-indicator';
+    wrap.className = 'fade-in flex justify-start';
+    wrap.innerHTML = `
+      <div class="flex items-center gap-1 px-1 py-2">
+        <span class="dot w-1.5 h-1.5 rounded-full" style="background: var(--ink-soft);"></span>
+        <span class="dot w-1.5 h-1.5 rounded-full" style="background: var(--ink-soft);"></span>
+        <span class="dot w-1.5 h-1.5 rounded-full" style="background: var(--ink-soft);"></span>
+      </div>`;
+    chatScroll.appendChild(wrap);
+    chatScroll.scrollTop = chatScroll.scrollHeight;
+  }
+
+  function hideTyping() {
+    const el = $('#typing-indicator');
+    if (el) el.remove();
+  }
+
+  async function sendToAI(message) {
+    addMessage('user', message);
+    state.history.push({ role: 'user', content: message });
+    sendBtn.disabled = true;
+    showTyping();
+
+    try {
+      const r = await fetch('/ai/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message,
+          history: state.history,
+          collected: state.collected,
+          awaiting_confirmation: state.awaiting_confirmation,
+        }),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.detail ? JSON.stringify(data.detail) : 'Something went wrong');
+
+      hideTyping();
+      addMessage('assistant', data.reply);
+      state.history.push({ role: 'assistant', content: data.reply });
+      state.collected = data.collected;
+      state.awaiting_confirmation = data.awaiting_confirmation;
+
+      if (data.launched) {
+        chatScroll.classList.add('hidden');
+        inputBar.classList.add('hidden');
+        resetBtn.classList.add('hidden');
+        successState.classList.remove('hidden');
+        $('#success-detail').textContent = `"${state.collected.campaign_name}" is on its way — leads are being found and personalised now.`;
+      }
+    } catch (err) {
+      hideTyping();
+      addMessage('assistant', "Something went wrong on my end: " + err.message);
+    } finally {
+      statusEl.textContent = '';
+      sendBtn.disabled = false;
+    }
+  }
+
+  sendBtn.addEventListener('click', () => {
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    input.style.height = 'auto';
+    sendToAI(text);
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendBtn.click();
+    }
+  });
+
+  resetBtn.addEventListener('click', () => {
+    state.history = [];
+    state.collected = { campaign_name: null, offer_text: null, subject_line: null, max_leads: null };
+    state.awaiting_confirmation = false;
+    chatScroll.innerHTML = '';
+    chatScroll.classList.add('hidden');
+    resetBtn.classList.add('hidden');
+    successState.classList.add('hidden');
+    inputBar.classList.remove('hidden');
+    emptyState.classList.remove('hidden');
+  });
+
+  $('#launch-another').addEventListener('click', () => resetBtn.click());
+
+  // ---- Voice recording ----
+  let mediaRecorder = null;
+  let audioChunks = [];
+  let isRecording = false;
+
+  micBtn.addEventListener('click', async () => {
+    if (!isRecording) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorder = new MediaRecorder(stream);
+        audioChunks = [];
+        mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data);
+        mediaRecorder.onstop = async () => {
+          stream.getTracks().forEach((t) => t.stop());
+          const blob = new Blob(audioChunks, { type: 'audio/webm' });
+          statusEl.textContent = 'Transcribing...';
+          try {
+            const fd = new FormData();
+            fd.append('file', blob, 'recording.webm');
+            const r = await fetch('/ai/transcribe', { method: 'POST', body: fd });
+            const data = await r.json();
+            if (!r.ok) throw new Error(data.detail || 'Transcription failed');
+            if (data.text && data.text.trim()) {
+              sendToAI(data.text.trim());
+            } else {
+              statusEl.textContent = "Didn't catch that — try again?";
+            }
+          } catch (err) {
+            statusEl.textContent = 'Error: ' + err.message;
+          }
+        };
+        mediaRecorder.start();
+        isRecording = true;
+        micBtn.style.background = '#FCE8E3';
+        statusEl.textContent = 'Recording... click the mic again to stop and send';
+      } catch (err) {
+        statusEl.textContent = 'Microphone access denied or unavailable.';
+      }
+    } else {
+      mediaRecorder.stop();
+      isRecording = false;
+      micBtn.style.background = '';
+    }
+  });
+})();
+</script>
+</body>
+</html>

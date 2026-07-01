@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Email Agent</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .intent-interested { background:#ecfdf5; color:#047857; }
+  .intent-question { background:#eff6ff; color:#1d4ed8; }
+  .intent-objection { background:#fef3c7; color:#a16207; }
+  .intent-referral { background:#f3e8ff; color:#7e22ce; }
+  .intent-not_now { background:#fef2f2; color:#9f1239; }
+  .intent-other { background:#f5f5f4; color:#57534e; }
+</style>
+</head>
+<body class="min-h-screen bg-neutral-50 text-neutral-900">
+
+<!-- TOPBAR -->
+<header class="border-b border-neutral-200 bg-white">
+  <div class="max-w-6xl mx-auto px-6 py-3 flex items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-orange-500 text-white font-bold text-sm flex items-center justify-center">EA</div>
+      <span class="font-semibold tracking-tight">Email Agent</span>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <select id="brand-picker"
+        class="text-sm rounded-lg border border-neutral-300 bg-white px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-orange-500"></select>
+      <span id="me" class="text-sm text-neutral-500"></span>
+      <button id="logout"
+        class="text-sm text-neutral-500 hover:text-neutral-900">Sign out</button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-6 py-8">
+
+  <!-- EMPTY STATE: no brands yet -->
+  <div id="no-brands" class="hidden">
+    <div class="rounded-2xl border-2 border-dashed border-neutral-300 p-12 text-center">
+      <h2 class="text-xl font-semibold mb-2">No brands yet</h2>
+      <p class="text-sm text-neutral-500 mb-6">Create your first brand to start running campaigns.</p>
+      <div class="flex gap-2 justify-center">
+        <button id="create-brand-btn"
+          class="rounded-lg bg-neutral-900 text-white text-sm font-medium px-4 py-2.5 hover:bg-neutral-800">
+          + Create a brand
+        </button>
+        <button id="demo-btn"
+          class="rounded-lg border border-neutral-300 text-neutral-700 text-sm font-medium px-4 py-2.5 hover:bg-neutral-100">
+          Try with sample data
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN: queue + stats -->
+  <div id="queue-view" class="hidden">
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight">Reply queue</h1>
+        <p class="text-sm text-neutral-500 mt-1" id="queue-subtitle">Drafts waiting for your approval.</p>
+      </div>
+      <div class="flex gap-2">
+        <button id="refresh" class="text-sm rounded-lg border border-neutral-300 bg-white px-3 py-1.5 hover:bg-neutral-100">Refresh</button>
+        <button id="seed" class="text-sm rounded-lg border border-neutral-300 bg-white px-3 py-1.5 hover:bg-neutral-100">+ Seed test data</button>
+      </div>
+    </div>
+
+    <div id="queue" class="space-y-4"></div>
+
+    <div id="empty-queue" class="hidden rounded-2xl border border-neutral-200 bg-white p-12 text-center">
+      <div class="text-3xl mb-2">📭</div>
+      <h3 class="font-semibold">Inbox zero</h3>
+      <p class="text-sm text-neutral-500 mt-1">Nothing waiting for review. New replies will appear here.</p>
+    </div>
+  </div>
+</main>
+
+<!-- CREATE BRAND MODAL -->
+<div id="modal" class="hidden fixed inset-0 bg-black/40 flex items-center justify-center px-4 z-50">
+  <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6">
+    <h3 class="text-lg font-semibold mb-1">Create a brand</h3>
+    <p class="text-sm text-neutral-500 mb-5">All required fields. You can edit details later.</p>
+    <form id="brand-form" class="space-y-3">
+      <div class="grid grid-cols-2 gap-3">
+        <label class="block">
+          <span class="text-xs font-medium text-neutral-700">Brand name</span>
+          <input name="name" required class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="ForecastIQ" />
+        </label>
+        <label class="block">
+          <span class="text-xs font-medium text-neutral-700">Product name</span>
+          <input name="product_name" required class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="ForecastIQ" />
+        </label>
+        <label class="block">
+          <span class="text-xs font-medium text-neutral-700">Sender name</span>
+          <input name="sender_name" required class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="Nick" />
+        </label>
+        <label class="block">
+          <span class="text-xs font-medium text-neutral-700">Sender email</span>
+          <input name="sender_email" type="email" required class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="nick@yours.com" />
+        </label>
+      </div>
+      <label class="block">
+        <span class="text-xs font-medium text-neutral-700">What does this brand sell?</span>
+        <textarea name="product_description" required rows="2" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="real-time revops forecasting tool"></textarea>
+      </label>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="block">
+          <span class="text-xs font-medium text-neutral-700">Slack channel (optional)</span>
+          <input name="slack_channel" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="#approvals" />
+        </label>
+        <label class="block">
+          <span class="text-xs font-medium text-neutral-700">Calendar link (optional)</span>
+          <input name="calendar_link" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="cal.com/you/15" />
+        </label>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="modal-cancel" class="text-sm px-3 py-2 rounded-lg hover:bg-neutral-100">Cancel</button>
+        <button type="submit" class="text-sm px-4 py-2 rounded-lg bg-orange-500 text-white hover:bg-orange-600">Create brand</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- EDIT DRAFT MODAL -->
+<div id="edit-modal" class="hidden fixed inset-0 bg-black/40 flex items-center justify-center px-4 z-50">
+  <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full p-6">
+    <h3 class="text-lg font-semibold mb-1">Edit and send</h3>
+    <p class="text-sm text-neutral-500 mb-4" id="edit-context"></p>
+    <textarea id="edit-text" rows="10" class="w-full rounded-lg border border-neutral-300 px-3 py-3 text-sm font-mono"></textarea>
+    <div class="flex justify-end gap-2 pt-4">
+      <button type="button" id="edit-cancel" class="text-sm px-3 py-2 rounded-lg hover:bg-neutral-100">Cancel</button>
+      <button type="button" id="edit-send" class="text-sm px-4 py-2 rounded-lg bg-orange-500 text-white hover:bg-orange-600">Send edited</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const $ = (sel) => document.querySelector(sel);
+
+  let me = null;
+  let currentBrandId = null;
+  let editingDraftId = null;
+
+  async function api(path, opts = {}) {
+    const r = await fetch(path, {
+      ...opts,
+      headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+    });
+    if (r.status === 401) {
+      window.location.href = '/app/login.html';
+      throw new Error('unauthorized');
+    }
+    if (!r.ok) {
+      const body = await r.json().catch(() => ({}));
+      throw new Error(body.detail || r.statusText);
+    }
+    return r.json();
+  }
+
+  async function loadMe() {
+    me = await api('/auth/me');
+    $('#me').textContent = me.email;
+    if (me.brands.length === 0) {
+      $('#no-brands').classList.remove('hidden');
+      $('#queue-view').classList.add('hidden');
+      $('#brand-picker').classList.add('hidden');
+    } else {
+      $('#brand-picker').innerHTML = '<option value="">All brands</option>' +
+        me.brands.map(b => `<option value="${b.id}">${b.name} (${b.role})</option>`).join('');
+      currentBrandId = '';
+      $('#queue-view').classList.remove('hidden');
+      $('#no-brands').classList.add('hidden');
+      await loadQueue();
+    }
+  }
+
+  function intentClass(intent) {
+    return 'intent-' + (intent || 'other');
+  }
+
+  function escapeHtml(s) {
+    return (s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  async function loadQueue() {
+    const params = new URLSearchParams({ status: 'pending' });
+    if (currentBrandId) params.set('brand_id', currentBrandId);
+    const drafts = await api('/drafts?' + params.toString());
+
+    const list = $('#queue');
+    const empty = $('#empty-queue');
+    if (drafts.length === 0) {
+      list.innerHTML = '';
+      empty.classList.remove('hidden');
+      $('#queue-subtitle').textContent = 'No drafts pending review.';
+      return;
+    }
+    empty.classList.add('hidden');
+    $('#queue-subtitle').textContent = `${drafts.length} draft${drafts.length > 1 ? 's' : ''} waiting for your approval.`;
+
+    list.innerHTML = drafts.map(d => `
+      <article class="rounded-2xl bg-white border border-neutral-200 shadow-sm p-5">
+        <div class="flex items-start justify-between gap-4 mb-3">
+          <div>
+            <div class="font-semibold text-base">${escapeHtml(d.lead.name || d.lead.email)}
+              ${d.lead.company ? `<span class="font-normal text-neutral-500">at ${escapeHtml(d.lead.company)}</span>` : ''}
+            </div>
+            <div class="text-xs text-neutral-500 mt-0.5">
+              ${escapeHtml(d.lead.title || '')} ${d.lead.title ? '·' : ''} ${escapeHtml(d.lead.email)}
+            </div>
+          </div>
+          <div class="flex items-center gap-2 flex-shrink-0">
+            <span class="text-xs px-2 py-1 rounded-full ${intentClass(d.intent)} font-medium">${d.intent || 'other'}</span>
+            ${d.brand ? `<span class="text-xs px-2 py-1 rounded-full bg-neutral-100 text-neutral-700">${escapeHtml(d.brand.name)}</span>` : ''}
+          </div>
+        </div>
+
+        <div class="text-xs uppercase text-neutral-400 font-medium mb-1.5">Their reply</div>
+        <div class="text-sm text-neutral-700 border-l-2 border-neutral-200 pl-3 mb-4 whitespace-pre-wrap">${escapeHtml(d.reply_body)}</div>
+
+        <div class="text-xs uppercase text-neutral-400 font-medium mb-1.5">Draft</div>
+        <div class="text-sm bg-neutral-50 border border-neutral-200 rounded-lg p-3 mb-4 whitespace-pre-wrap font-mono leading-relaxed">${escapeHtml(d.draft_text)}</div>
+
+        <div class="flex gap-2 justify-end">
+          <button data-action="discard" data-id="${d.id}"
+            class="text-sm px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50">Discard</button>
+          <button data-action="edit" data-id="${d.id}"
+            class="text-sm px-3 py-1.5 rounded-lg border border-neutral-300 hover:bg-neutral-100">Edit</button>
+          <button data-action="approve" data-id="${d.id}"
+            class="text-sm px-4 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">Send</button>
+        </div>
+      </article>
+    `).join('');
+  }
+
+  // Event delegation for draft actions
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const id = btn.dataset.id;
+    const action = btn.dataset.action;
+    btn.disabled = true;
+
+    try {
+      if (action === 'approve') {
+        await api(`/drafts/${id}/approve`, { method: 'POST' });
+        await loadQueue();
+      } else if (action === 'discard') {
+        if (!confirm('Discard this draft?')) { btn.disabled = false; return; }
+        await api(`/drafts/${id}/discard`, { method: 'POST' });
+        await loadQueue();
+      } else if (action === 'edit') {
+        editingDraftId = id;
+        const card = btn.closest('article');
+        const draftText = card.querySelector('.font-mono').textContent;
+        $('#edit-text').value = draftText;
+        $('#edit-context').textContent = `To: ${card.querySelector('.text-xs.text-neutral-500').textContent.trim()}`;
+        $('#edit-modal').classList.remove('hidden');
+      }
+    } catch (err) {
+      alert('Error: ' + err.message);
+      btn.disabled = false;
+    }
+  });
+
+  // Refresh + seed buttons
+  $('#refresh').addEventListener('click', loadQueue);
+  $('#seed').addEventListener('click', async () => {
+    await api('/test/seed', { method: 'POST' });
+    await api('/test/reply', {
+      method: 'POST',
+      body: JSON.stringify({ reply_body: 'Hey, this is interesting. Can you send pricing?' }),
+    });
+    await loadQueue();
+    await loadMe();
+  });
+
+  // Brand picker
+  $('#brand-picker').addEventListener('change', (e) => {
+    currentBrandId = e.target.value;
+    loadQueue();
+  });
+
+  // Logout
+  $('#logout').addEventListener('click', async () => {
+    await fetch('/auth/logout', { method: 'POST' });
+    window.location.href = '/app/login.html';
+  });
+
+  // Create brand modal
+  $('#create-brand-btn').addEventListener('click', () => $('#modal').classList.remove('hidden'));
+
+  // One-click demo
+  $('#demo-btn').addEventListener('click', async () => {
+    $('#demo-btn').disabled = true;
+    $('#demo-btn').textContent = 'Setting up...';
+    try {
+      await api('/test/setup-demo', { method: 'POST' });
+      await loadMe();
+    } catch (err) { alert('Error: ' + err.message); }
+  });
+  $('#modal-cancel').addEventListener('click', () => $('#modal').classList.add('hidden'));
+  $('#brand-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const payload = Object.fromEntries(fd.entries());
+    try {
+      await api('/brands', { method: 'POST', body: JSON.stringify(payload) });
+      $('#modal').classList.add('hidden');
+      e.target.reset();
+      await loadMe();
+    } catch (err) { alert('Error: ' + err.message); }
+  });
+
+  // Edit modal
+  $('#edit-cancel').addEventListener('click', () => $('#edit-modal').classList.add('hidden'));
+  $('#edit-send').addEventListener('click', async () => {
+    try {
+      await api(`/drafts/${editingDraftId}/edit`, {
+        method: 'POST',
+        body: JSON.stringify({ final_text: $('#edit-text').value }),
+      });
+      $('#edit-modal').classList.add('hidden');
+      await loadQueue();
+    } catch (err) { alert('Error: ' + err.message); }
+  });
+
+  // Boot
+  loadMe().catch((e) => console.error(e));
+</script>
+</body>
+</html>
